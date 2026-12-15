@@ -1,113 +1,73 @@
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import Navbar from "../../component/Navbar";
 import Password from "../../component/Input/Password";
 import { validateEmail } from "../../utils/helper";
-import { useDispatch, useSelector } from "react-redux";
-import {
-  resetPassword,
-  setEmail,
-  setOTP,
-  setNewPassword,
-  setError,
-  setLoading,
-} from "../../store/actions/reset.action";
-import { resetForm } from "../../store/actions/login.action";
-import { useSpring, animated } from "@react-spring/web";
-import Swal from "sweetalert2";
+import { apiRequest } from "../../utils/api";
 
-function Reset() {
-  const { email, otp, newPassword, error, isLoading } = useSelector(
-    (state) => state.resetReducer
-  );
-  const dispatch = useDispatch();
+export default function Reset() {
+  const location = useLocation();
   const navigate = useNavigate();
 
-  const LoadingSpinner = useSpring({
-    opacity: isLoading ? 1 : 0,
-    visibility: isLoading ? "visible" : "hidden",
-    config: { duration: 300 },
-  });
+  const [email, setEmail] = useState(location.state?.email || "");
+  const [otp, setOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-
     if (!validateEmail(email)) {
-      dispatch(setError("Masukkan alamat email yang valid"));
+      setError("Masukkan alamat email yang valid");
       return;
     }
-
-    if (!otp) {
-      dispatch(setError("OTP tidak boleh kosong"));
+    if (!otp.trim()) {
+      setError("OTP tidak boleh kosong");
       return;
     }
-
     if (!newPassword) {
-      dispatch(setError("Password tidak boleh kosong"));
+      setError("Password baru tidak boleh kosong");
       return;
     }
 
-    dispatch(setError(""));
+    setError("");
+    setIsLoading(true);
     try {
-      dispatch(setLoading(true));
-      const result = await dispatch(resetPassword(email, otp, newPassword));
-      if (result?.success) {
-        handleReset();
-        Swal.fire({
-          title: "Reset Password!",
-          text: "Password anda berhasil diubah!",
-          color: "var(--main)",
-          background: "var(--bg-color)",
-          timer: 3000,
-          icon: "success",
-          confirmButtonText: "OK",
-        }).then(() => {
-          navigate("/login");
-        });
-      }
-    } catch (error) {
-      if (
-        error.response &&
-        error.response.data &&
-        error.response.data.message
-      ) {
-        dispatch(setError(error.response.data.message));
-      } else {
-        dispatch(setError("Unknown Error"));
-      }
+      await apiRequest("/api/v2/auth/reset-password", {
+        method: "POST",
+        body: { email, otp: otp.trim(), newPassword },
+      });
+      setSuccessMsg("Password berhasil diubah! Mengalihkan ke login...");
+      setTimeout(() => navigate("/login", { replace: true }), 1500);
+    } catch (err) {
+      setError(err.message || "Gagal mereset password");
     } finally {
-      dispatch(setLoading(false));
+      setIsLoading(false);
     }
-  };
-
-  const handleReset = () => {
-    dispatch(resetForm());
   };
 
   return (
-    <>
-      <animated.div
-        style={LoadingSpinner}
-        className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-      >
-        <div className="inline-block h-16 w-16 animate-spin rounded-full border-4 border-solid border-current border-e-transparent align-[-0.125em] text-surface motion-reduce:animate-[spin_1.5s_linear_infinite] dark:text-white" />
-      </animated.div>
+    <div className="min-h-screen bg-white dark:bg-[#202124] flex flex-col">
       <Navbar />
-
-      <div className="flex items-center justify-center my-[15vh]">
-        <div className="w-96 shadow-2xl rounded px-7 py-10">
-          <form onSubmit={handleLogin}>
-            <h4 className="text-2xl mb-7" style={{ color: "var(--main)" }}>
-              Reset Password
-            </h4>
+      <div className="flex-1 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#2d2e31] shadow-keep-modal p-7 sm:p-8"
+        >
+          <form onSubmit={handleSubmit}>
+            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-6">
+              Masukkan OTP &amp; Password Baru
+            </h1>
 
             <input
-              type="text"
-              name="email"
+              type="email"
               placeholder="Email"
               className="input-container"
               value={email}
-              style={{ color: "var(--main)" }}
-              onChange={(e) => dispatch(setEmail(e.target.value))}
+              onChange={(e) => setEmail(e.target.value)}
             />
 
             <input
@@ -115,26 +75,32 @@ function Reset() {
               placeholder="Kode OTP"
               className="input-container"
               value={otp}
-              style={{ color: "var(--main)" }}
-              onChange={(e) => dispatch(setOTP(e.target.value))}
+              onChange={(e) => setOtp(e.target.value)}
             />
 
             <Password
               value={newPassword}
-              onChange={(e) => dispatch(setNewPassword(e.target.value))}
-              placeholder={"Password Baru"}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Password Baru"
             />
 
-            {error && <p className="text-red-500 text-xs pb-1">{error}</p>}
+            {error && <p className="text-red-500 text-xs mb-3">{error}</p>}
+            {successMsg && (
+              <p className="text-emerald-600 dark:text-emerald-400 text-xs mb-3">
+                {successMsg}
+              </p>
+            )}
 
-            <button type="submit" className="btn-primary">
-              Reset Password
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="btn-primary disabled:opacity-60"
+            >
+              {isLoading ? "Menyimpan..." : "Reset Password"}
             </button>
           </form>
-        </div>
+        </motion.div>
       </div>
-    </>
+    </div>
   );
 }
-
-export default Reset;

@@ -1,254 +1,517 @@
-import { useSpring, animated } from "@react-spring/web";
-import { MdAdd } from "react-icons/md";
-import { NoteCard } from "../../component/NoteCard";
-import Navbar from "../../component/Navbar";
-import AddEditNotes from "../../component/AddEditNotes";
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { useLiveQuery } from "dexie-react-hooks";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import {
-  setAllNotes,
-  setUserInfo,
-  setFilter,
-  setOpenAddEditModal,
-  setToast,
-} from "../../store/actions/home.action";
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  KeyboardSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import {
-  deleteNote,
-  pinNote,
-  resetForm,
-} from "../../store/actions/note.action";
-import Toast from "../../component/Toast";
-import EmptyNotes from "../../component/EmptyNotes";
-import Swal from "sweetalert2";
-import moment from "moment";
-
-const formatDate = (date) => {
-  return moment(date).format("DD MMM YYYY");
-};
+  SortableContext,
+  sortableKeyboardCoordinates,
+  arrayMove,
+  rectSortingStrategy,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import {
+  Lightbulb,
+  Archive,
+  Trash2,
+  Tag,
+  SearchX,
+  AlertTriangle,
+} from "lucide-react";
+import { db } from "../../db/database";
+import { useAppStore } from "../../store/useAppStore";
+import {
+  hydrateSessionOfflineFirst,
+  initSyncListeners,
+  refreshPendingCount,
+  syncNow,
+} from "../../services/syncEngine";
+import {
+  emptyTrashLocal,
+  reorderNotesLocal,
+} from "../../services/notesRepository";
+import Topbar from "../../component/keep/Topbar";
+import Sidebar from "../../component/keep/Sidebar";
+import NoteComposer from "../../component/keep/NoteComposer";
+import KeepNoteCard from "../../component/keep/KeepNoteCard";
+import SortableNoteCard from "../../component/keep/SortableNoteCard";
+import NoteEditorModal from "../../component/keep/NoteEditorModal";
+import LabelManagerModal from "../../component/keep/LabelManagerModal";
+import ImageLightbox from "../../component/keep/ImageLightbox";
+import Snackbar from "../../component/keep/Snackbar";
 
 export default function Home() {
-  const { isLoading, userInfo, allNotes, filter, openAddEditModal, toast } =
-    useSelector((state) => state.homeReducer);
-
-  const token = localStorage.getItem("token");
-
   const navigate = useNavigate();
-  const dispatch = useDispatch();
+  const {
+    token,
+    activeView,
+    activeLabelId,
+    searchQuery,
+    viewMode,
+    activeNoteClientId,
+    setActiveNoteClientId,
+    labelModalOpen,
+    setLabelModalOpen,
+    lightbox,
+    closeLightbox,
+    sessionExpired,
+    showSnackbar,
+  } = useAppStore();
 
-  const modalAnimation = useSpring({
-    opacity: openAddEditModal.isShown ? 1 : 0,
-    transform: openAddEditModal.isShown ? "scale(1)" : "scale(0.9)",
-    config: { tension: 300, friction: 25 },
-  });
+  useEffect(() => {
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
 
-  const LoadingSpinner = useSpring({
-    opacity: isLoading ? 1 : 0,
-    visibility: isLoading ? "visible" : "hidden",
-    config: { duration: 300 },
-  });
+    let cleanupListeners;
+    const bootstrap = async () => {
+      await hydrateSessionOfflineFirst();
+      await refreshPendingCount();
+      cleanupListeners = initSyncListeners();
+      syncNow();
+    };
 
-  const handleCloseToast = () =>
-    dispatch(setToast({ isShown: false, message: "" }));
+    bootstrap();
 
-  const handleEdit = (noteDetails) => {
-    dispatch(
-      setOpenAddEditModal({ isShown: true, data: noteDetails, type: "edit" })
+    return () => {
+      if (cleanupListeners) cleanupListeners();
+    };
+  }, [token, navigate]);
+
+  const allNotes = useLiveQuery(() => db.notes.toArray(), [], []);
+  const allImages = useLiveQuery(() => db.noteImages.toArray(), [], []);
+  const allLabels = useLiveQuery(
+    () => db.labels.orderBy("name").toArray(),
+    [],
+    []
+  );
+
+  const imagesByNote = useMemo(() => {
+    const map = new Map();
+    for (const img of allImages) {
+      const list = map.get(img.noteClientId) || [];
+      list.push(img);
+      map.set(img.noteClientId, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => (a.order || 0) - (b.order || 0));
+    }
+    return map;
+  }, [allImages]);
+
+  const activeLabel = useMemo(
+    () => allLabels.find((l) => l.clientId === activeLabelId) || null,
+    [allLabels, activeLabelId]
+  );
+
+  const filteredNotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return allNotes
+      .filter((note) => {
+        if (activeView === "trash") {
+          if (!note.isTrashed) return false;
+        } else if (activeView === "archive") {
+          if (note.isTrashed || !note.isArchived) return false;
+        } else if (activeView === "label") {
+          if (
+            note.isTrashed ||
+            !(note.labelClientIds || []).includes(activeLabelId)
+          ) {
+            return false;
+          }
+        } else {
+          if (note.isTrashed || note.isArchived) return false;
+        }
+
+        if (!q) return true;
+        const inTitle = (note.title || "").toLowerCase().includes(q);
+        const inContent = (note.content || "").toLowerCase().includes(q);
+        const inChecklist = (note.checklistItems || []).some((i) =>
+          (i.text || "").toLowerCase().includes(q)
+        );
+        const inLabels = (note.labelClientIds || []).some((lid) => {
+          const lbl = allLabels.find((l) => l.clientId === lid);
+          return lbl && lbl.name.toLowerCase().includes(q);
+        });
+        return inTitle || inContent || inChecklist || inLabels;
+      })
+      .sort((a, b) => {
+        const posA = typeof a.position === "number" ? a.position : 0;
+        const posB = typeof b.position === "number" ? b.position : 0;
+        if (posA !== posB) return posA - posB;
+        return new Date(b.updatedAt) - new Date(a.updatedAt);
+      });
+  }, [allNotes, activeView, activeLabelId, searchQuery, allLabels]);
+
+  const [draggingId, setDraggingId] = useState(null);
+  const [optimisticOrder, setOptimisticOrder] = useState(null); // { pinned: string[], other: string[] }
+  const isAnyDragging = Boolean(draggingId);
+
+  const pinnedNotes = useMemo(() => {
+    if (activeView !== "notes" && activeView !== "label") return [];
+    const base = filteredNotes.filter((n) => n.isPinned);
+    if (!optimisticOrder?.pinned) return base;
+    const map = new Map(filteredNotes.map((n) => [n.clientId, n]));
+    const ordered = optimisticOrder.pinned
+      .map((id) => map.get(id))
+      .filter(Boolean);
+    const seen = new Set(ordered.map((n) => n.clientId));
+    for (const n of base) {
+      if (!seen.has(n.clientId)) ordered.push(n);
+    }
+    return ordered;
+  }, [filteredNotes, activeView, optimisticOrder]);
+
+  const otherNotes = useMemo(() => {
+    const base =
+      activeView === "notes" || activeView === "label"
+        ? filteredNotes.filter((n) => !n.isPinned)
+        : filteredNotes;
+    if (!optimisticOrder?.other) return base;
+    const map = new Map(filteredNotes.map((n) => [n.clientId, n]));
+    const ordered = optimisticOrder.other
+      .map((id) => map.get(id))
+      .filter(Boolean);
+    const seen = new Set(ordered.map((n) => n.clientId));
+    for (const n of base) {
+      if (!seen.has(n.clientId)) ordered.push(n);
+    }
+    return ordered;
+  }, [filteredNotes, activeView, optimisticOrder]);
+
+  const activeNote = useMemo(
+    () => allNotes.find((n) => n.clientId === activeNoteClientId) || null,
+    [allNotes, activeNoteClientId]
+  );
+
+  const dragDisabled = activeView === "trash" || Boolean(searchQuery.trim());
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const draggingNote = useMemo(
+    () => (draggingId ? allNotes.find((n) => n.clientId === draggingId) : null),
+    [allNotes, draggingId]
+  );
+
+  const handleDragStart = (event) => {
+    setDraggingId(event.active.id);
+  };
+
+  const handleDragEnd = async (event) => {
+    const { active, over } = event;
+
+    if (!over || active.id === over.id) {
+      setDraggingId(null);
+      return;
+    }
+
+    const activeId = active.id;
+    const overId = over.id;
+
+    const inPinnedActive = pinnedNotes.some((n) => n.clientId === activeId);
+    const inPinnedOver = pinnedNotes.some((n) => n.clientId === overId);
+
+    if (inPinnedActive && inPinnedOver) {
+      const oldIdx = pinnedNotes.findIndex((n) => n.clientId === activeId);
+      const newIdx = pinnedNotes.findIndex((n) => n.clientId === overId);
+      const reordered = arrayMove(pinnedNotes, oldIdx, newIdx).map(
+        (n) => n.clientId
+      );
+      setOptimisticOrder({
+        pinned: reordered,
+        other: otherNotes.map((n) => n.clientId),
+      });
+      setDraggingId(null);
+      await reorderNotesLocal(reordered, activeId);
+      setOptimisticOrder(null);
+    } else if (!inPinnedActive && !inPinnedOver) {
+      const oldIdx = otherNotes.findIndex((n) => n.clientId === activeId);
+      const newIdx = otherNotes.findIndex((n) => n.clientId === overId);
+      if (oldIdx === -1 || newIdx === -1) {
+        setDraggingId(null);
+        return;
+      }
+      const reordered = arrayMove(otherNotes, oldIdx, newIdx).map(
+        (n) => n.clientId
+      );
+      setOptimisticOrder({
+        pinned: pinnedNotes.map((n) => n.clientId),
+        other: reordered,
+      });
+      setDraggingId(null);
+      await reorderNotesLocal(reordered, activeId);
+      setOptimisticOrder(null);
+    } else {
+      // Dragged across Pinned <-> Others: toggle pin status & place at target index
+      const nextPinned = pinnedNotes
+        .map((n) => n.clientId)
+        .filter((id) => id !== activeId);
+      const nextOther = otherNotes
+        .map((n) => n.clientId)
+        .filter((id) => id !== activeId);
+
+      const targetIds = inPinnedOver ? nextPinned : nextOther;
+      const overIdx = targetIds.indexOf(overId);
+      targetIds.splice(overIdx >= 0 ? overIdx : targetIds.length, 0, activeId);
+
+      setOptimisticOrder({ pinned: nextPinned, other: nextOther });
+      setDraggingId(null);
+      await reorderNotesLocal(targetIds, activeId, {
+        isPinned: inPinnedOver,
+      });
+      setOptimisticOrder(null);
+    }
+  };
+
+  const sortingStrategy =
+    viewMode === "list" ? verticalListSortingStrategy : rectSortingStrategy;
+
+  const renderNotesGrid = (notesList) => {
+    const ids = notesList.map((n) => n.clientId);
+
+    if (viewMode === "list") {
+      return (
+        <SortableContext items={ids} strategy={sortingStrategy}>
+          <div className="max-w-xl mx-auto flex flex-col gap-3">
+            {notesList.map((note) => (
+              <SortableNoteCard
+                key={note.clientId}
+                note={note}
+                images={imagesByNote.get(note.clientId) || []}
+                allLabels={allLabels}
+                onOpen={setActiveNoteClientId}
+                disabled={dragDisabled}
+                isAnyDragging={isAnyDragging}
+              />
+            ))}
+          </div>
+        </SortableContext>
+      );
+    }
+
+    return (
+      <SortableContext items={ids} strategy={sortingStrategy}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
+          {notesList.map((note) => (
+            <SortableNoteCard
+              key={note.clientId}
+              note={note}
+              images={imagesByNote.get(note.clientId) || []}
+              allLabels={allLabels}
+              onOpen={setActiveNoteClientId}
+              disabled={dragDisabled}
+              isAnyDragging={isAnyDragging}
+            />
+          ))}
+        </div>
+      </SortableContext>
     );
   };
 
-  const handleDelete = async (noteId) => {
-    Swal.fire({
-      title: "Hapus catatan?",
-      icon: "warning",
-      color: "var(--main)",
-      background: "var(--bg-color)",
-      showDenyButton: true,
-      denyButtonText: "Batal",
-      confirmButtonText: "Hapus",
-      reverseButtons: true,
-      customClass: {
-        confirmButton: "swal-confirm-btn",
-        denyButton: "swal-deny-btn",
+  const renderEmptyState = () => {
+    if (searchQuery.trim()) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24 text-center text-neutral-500 dark:text-neutral-400">
+          <SearchX className="w-16 h-16 mb-4 opacity-40" />
+          <p className="text-base font-medium">
+            Tidak ada catatan yang cocok dengan &quot;{searchQuery}&quot;
+          </p>
+        </div>
+      );
+    }
+
+    const emptyConfig = {
+      notes: {
+        Icon: Lightbulb,
+        text: "Catatan yang Anda tambahkan akan muncul di sini",
       },
-    }).then((result) => {
-      if (result.isConfirmed) {
-        dispatch(deleteNote(noteId, token));
-      }
-    });
+      archive: {
+        Icon: Archive,
+        text: "Catatan yang Anda arsipkan akan muncul di sini",
+      },
+      trash: {
+        Icon: Trash2,
+        text: "Tidak ada catatan di Sampah",
+      },
+      label: {
+        Icon: Tag,
+        text: `Belum ada catatan dengan label "${activeLabel?.name || ""}"`,
+      },
+    }[activeView] || { Icon: Lightbulb, text: "Belum ada catatan" };
+
+    const EmptyIcon = emptyConfig.Icon;
+
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex flex-col items-center justify-center py-24 text-center text-neutral-500 dark:text-neutral-400"
+      >
+        <EmptyIcon className="w-16 h-16 mb-4 opacity-35" />
+        <p className="text-base font-medium">{emptyConfig.text}</p>
+      </motion.div>
+    );
   };
 
-  useEffect(() => {
-    const loadUserAndNotes = async () => {
-      const token = localStorage.getItem("token");
-      if (token) {
-        try {
-          await dispatch(setUserInfo(token, navigate));
-          await dispatch(setAllNotes(token));
-        } catch (error) {
-          console.error("Error loading data:", error);
-        }
-      } else {
-        navigate("/login");
-      }
-    };
-
-    loadUserAndNotes();
-  }, [dispatch, navigate]);
-
-  const filteredNotes = allNotes.filter(
-    (note) =>
-      note.title.toLowerCase().includes(filter.toLowerCase()) ||
-      note.content.toLowerCase().includes(filter.toLowerCase())
-  );
-
-  const pinnedNotes = filteredNotes.filter((note) => note.isPinned);
-  const groupedNotes = filteredNotes
-    .filter((note) => !note.isPinned)
-    .reduce((groups, note) => {
-      const noteDate = formatDate(note.createdAt);
-      if (!groups[noteDate]) {
-        groups[noteDate] = [];
-      }
-      groups[noteDate].push(note);
-      return groups;
-    }, {});
-
   return (
-    <>
-      <animated.div
-        style={LoadingSpinner}
-        className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-      >
-        <div className="inline-block h-16 w-16 animate-spin rounded-full border-4 border-solid border-current border-e-transparent align-[-0.125em] text-surface motion-reduce:animate-[spin_1.5s_linear_infinite] dark:text-white" />
-      </animated.div>
+    <div className="min-h-screen bg-white dark:bg-[#202124] text-neutral-900 dark:text-neutral-100 flex flex-col">
+      <Topbar activeLabelName={activeLabel?.name} />
 
-      <Navbar
-        token={token}
-        userInfo={userInfo}
-        setFilter={(value) => dispatch(setFilter(value))}
-        filterValue={filter}
-      />
-
-      <div className="container mx-auto my-4 px-4">
-        {pinnedNotes.length > 0 && (
-          <div>
-            <h3 className="font-semibold text-lg my-2">Disematkan</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-10">
-              {pinnedNotes.map((item) => (
-                <NoteCard
-                  key={item.id}
-                  title={item.title}
-                  date={item.createdAt}
-                  content={item.content}
-                  isPinned={item.isPinned}
-                  onEdit={() => handleEdit(item)}
-                  onDelete={() => {
-                    handleDelete(item.id);
-                  }}
-                  onPinNote={() => {
-                    dispatch(pinNote(item.id, item.isPinned, token));
-                  }}
-                  onClick={() => handleEdit(item)}
-                />
-              ))}
-            </div>
+      {sessionExpired && (
+        <div className="bg-amber-100 dark:bg-amber-900/50 border-b border-amber-300 dark:border-amber-700 px-4 py-2.5 flex items-center justify-between gap-3 text-sm text-amber-950 dark:text-amber-100">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Sesi login Anda kedaluwarsa. Catatan offline Anda tetap aman di perangkat ini.
+            </span>
           </div>
-        )}
-
-        {Object.keys(groupedNotes).length > 0 ? (
-          Object.keys(groupedNotes).map((date) => (
-            <div key={date}>
-              <h3 className="font-semibold text-lg my-2">{date}</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-10">
-                {groupedNotes[date].map((item) => (
-                  <NoteCard
-                    key={item.id}
-                    title={item.title}
-                    date={item.createdAt}
-                    content={item.content}
-                    isPinned={item.isPinned}
-                    onEdit={() => handleEdit(item)}
-                    onDelete={() => {
-                      handleDelete(item.id);
-                    }}
-                    onPinNote={() => {
-                      dispatch(pinNote(item.id, item.isPinned, token));
-                    }}
-                    onClick={() => handleEdit(item)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))
-        ) : (
-          <EmptyNotes
-            userInfo={userInfo}
-            isLoading={isLoading}
-            filteredNotes={filteredNotes}
-            filter={filter}
-          />
-        )}
-      </div>
-
-      {userInfo && (
-        <button
-          className="fixed bottom-8 right-8 w-16 h-16 flex items-center justify-center rounded-full bg-primary shadow-lg hover:bg-blue-600 z-50"
-          onClick={() => {
-            dispatch(
-              setOpenAddEditModal({ isShown: true, type: "add", data: null })
-            );
-          }}
-        >
-          <MdAdd className="text-[32px] " style={{ color: "var(--button)" }} />
-        </button>
-      )}
-
-      {openAddEditModal.isShown && (
-        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
-          <animated.div
-            style={modalAnimation}
-            className="bg-[var(--modal-bg)] p-6 rounded-lg max-w-md w-full shadow-lg"
+          <button
+            type="button"
+            onClick={() => navigate("/login")}
+            className="px-3 py-1 rounded-lg bg-amber-400 text-neutral-950 font-semibold text-xs shrink-0 hover:bg-amber-500"
           >
-            <button
-              className="absolute top-2 right-2 text-slate-400 hover:text-red-500"
-              onClick={() =>
-                dispatch(
-                  setOpenAddEditModal({
-                    isShown: false,
-                    type: "add",
-                    data: null,
-                  })
-                )
-              }
-            />
-            <AddEditNotes
-              userInfo={userInfo}
-              type={openAddEditModal.type}
-              noteData={openAddEditModal.data}
-              onClose={() => [
-                dispatch(
-                  setOpenAddEditModal({
-                    isShown: false,
-                    type: "add",
-                    data: null,
-                  })
-                ),
-                dispatch(resetForm()),
-              ]}
-            />
-          </animated.div>
+            Login Ulang
+          </button>
         </div>
       )}
 
-      {toast.isShown && (
-        <Toast
-          isShown={toast.isShown}
-          message={toast.message}
-          type={toast.type}
-          onClose={handleCloseToast}
-        />
-      )}
-    </>
+      <div className="flex flex-1 min-w-0">
+        <Sidebar labels={allLabels} />
+
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-10 py-6 pb-24">
+          {/* Composer on Notes & Label views */}
+          {(activeView === "notes" || activeView === "label") && (
+            <NoteComposer
+              allLabels={allLabels}
+              defaultLabelId={activeView === "label" ? activeLabelId : null}
+            />
+          )}
+
+          {/* Trash Header Banner */}
+          {activeView === "trash" && (
+            <div className="max-w-xl mx-auto mb-6 flex items-center justify-center gap-4 text-sm text-neutral-600 dark:text-neutral-300 italic">
+              <span>Catatan di Sampah dapat dipulihkan atau dihapus permanen.</span>
+              {filteredNotes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await emptyTrashLocal();
+                    showSnackbar("Sampah dikosongkan");
+                  }}
+                  className="not-italic font-semibold text-blue-600 dark:text-amber-400 hover:underline shrink-0"
+                >
+                  Kosongkan Sampah
+                </button>
+              )}
+            </div>
+          )}
+
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={() => setDraggingId(null)}
+          >
+            <LayoutGroup>
+              {filteredNotes.length === 0 ? (
+                renderEmptyState()
+              ) : (
+                <div className="max-w-7xl mx-auto">
+                  {pinnedNotes.length > 0 && (
+                    <motion.section
+                      layout="position"
+                      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+                      className="mb-8"
+                    >
+                      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 px-1">
+                        Disematkan
+                      </h2>
+                      {renderNotesGrid(pinnedNotes)}
+                    </motion.section>
+                  )}
+
+                  {otherNotes.length > 0 && (
+                    <motion.section
+                      layout="position"
+                      transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+                    >
+                      {pinnedNotes.length > 0 && (
+                        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 px-1">
+                          Lainnya
+                        </h2>
+                      )}
+                      {renderNotesGrid(otherNotes)}
+                    </motion.section>
+                  )}
+                </div>
+              )}
+
+              {/* Note Editor Modal */}
+              <AnimatePresence>
+                {activeNote && (
+                  <NoteEditorModal
+                    note={activeNote}
+                    images={imagesByNote.get(activeNote.clientId) || []}
+                    allLabels={allLabels}
+                    onClose={() => setActiveNoteClientId(null)}
+                  />
+                )}
+              </AnimatePresence>
+            </LayoutGroup>
+
+            <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
+              {draggingNote ? (
+                <KeepNoteCard
+                  note={draggingNote}
+                  images={imagesByNote.get(draggingNote.clientId) || []}
+                  allLabels={allLabels}
+                  isOverlay
+                />
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        </main>
+      </div>
+
+      {/* Label Manager Modal */}
+      <AnimatePresence>
+        {labelModalOpen && (
+          <LabelManagerModal
+            labels={allLabels}
+            onClose={() => setLabelModalOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Lightbox */}
+      <AnimatePresence>
+        {lightbox && (
+          <ImageLightbox lightbox={lightbox} onClose={closeLightbox} />
+        )}
+      </AnimatePresence>
+
+      {/* Snackbar + Undo */}
+      <Snackbar />
+    </div>
   );
 }

@@ -1,35 +1,30 @@
-/* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useEffect } from "react";
-import { useSpring, animated } from "@react-spring/web";
 import { useNavigate } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
-import {
-  setUserInfo,
-  setToast,
-  updateUserInfo,
-} from "../../store/actions/home.action";
-import { IoArrowBack } from "react-icons/io5";
+import { motion } from "framer-motion";
+import { ArrowLeft } from "lucide-react";
 import Navbar from "../../component/Navbar";
-import Toast from "../../component/Toast";
+import Snackbar from "../../component/keep/Snackbar";
 import { getInitials, validateEmail } from "../../utils/helper";
-import {
-  requestResetPassword,
-  setError,
-  setLoading,
-  setEmail,
-} from "../../store/actions/reset.action";
+import { apiRequest } from "../../utils/api";
+import { useAppStore } from "../../store/useAppStore";
+import { hydrateSessionOfflineFirst } from "../../services/syncEngine";
+import { setMeta } from "../../db/database";
 
 export default function Profile() {
-  const { isLoading, userInfo, toast } = useSelector(
-    (state) => state.homeReducer
-  );
-  const { email } = useSelector((state) => state.resetReducer);
-  const token = localStorage.getItem("token");
   const navigate = useNavigate();
-  const dispatch = useDispatch();
+  const { token, userInfo, setUserInfo, showSnackbar } = useAppStore();
 
   const [editMode, setEditMode] = useState(false);
   const [formData, setFormData] = useState({ name: "", email: "" });
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
+    hydrateSessionOfflineFirst();
+  }, [token, navigate]);
 
   useEffect(() => {
     if (userInfo) {
@@ -40,230 +35,169 @@ export default function Profile() {
     }
   }, [userInfo]);
 
-  const LoadingSpinner = useSpring({
-    opacity: isLoading ? 1 : 0,
-    visibility: isLoading ? "visible" : "hidden",
-    config: { duration: 300 },
-  });
-
-  const handleCloseToast = () =>
-    dispatch(setToast({ isShown: false, message: "" }));
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    try {
-      await dispatch(updateUserInfo(token, formData, navigate));
-      setEditMode(false);
-    } catch (error) {
-      console.error("Error updating user info:", error);
-    }
-  };
-
-  const handleRequest = async (e) => {
-    e.preventDefault();
-
-    if (!validateEmail(email)) {
-      dispatch(setError("Masukkan alamat email yang valid"));
+    if (!formData.name.trim() || !validateEmail(formData.email)) {
+      showSnackbar("Nama dan email yang valid wajib diisi");
       return;
     }
 
-    dispatch(setError(""));
-
+    setIsLoading(true);
     try {
-      dispatch(setLoading(true));
-      const result = await dispatch(requestResetPassword(email));
-
-      if (result?.success) {
-        dispatch(
-          setError(
-            "OTP Ganti Password Berhasil Dikirimkan. Mohon periksa Email anda"
-          )
-        );
-        navigate("/ganti-password");
+      const data = await apiRequest("/api/v2/auth/update-user", {
+        method: "PUT",
+        token,
+        body: formData,
+      });
+      if (data.user) {
+        setUserInfo(data.user);
+        await setMeta("userInfo", data.user);
+        setEditMode(false);
+        showSnackbar("Profil berhasil diperbarui");
       }
-    } catch (error) {
-      if (
-        error.response &&
-        error.response.data &&
-        error.response.data.message
-      ) {
-        dispatch(setError(error.response.data.message));
-      } else {
-        dispatch(setError("Unknown Error"));
-      }
+    } catch (err) {
+      showSnackbar(err.message || "Gagal memperbarui profil");
     } finally {
-      dispatch(setLoading(false));
+      setIsLoading(false);
     }
   };
 
-  useEffect(() => {
-    const loadUserInfo = async () => {
-      if (token) {
-        try {
-          await dispatch(setUserInfo(token, navigate));
-        } catch (error) {
-          console.error("Error loading data:", error);
-        }
-      } else {
-        navigate("/login");
-      }
-    };
-    loadUserInfo();
-  }, [dispatch, navigate]);
-
-  useEffect(() => {
-    if (userInfo?.email) {
-      dispatch(setEmail(userInfo.email));
+  const handleRequestPasswordChange = async () => {
+    if (!userInfo?.email) return;
+    setIsLoading(true);
+    try {
+      await apiRequest("/api/v2/auth/request-reset", {
+        method: "POST",
+        body: { email: userInfo.email },
+      });
+      showSnackbar("OTP ganti password dikirim ke email Anda");
+      navigate("/ganti-password", { state: { email: userInfo.email } });
+    } catch (err) {
+      showSnackbar(err.message || "Gagal mengirim OTP");
+    } finally {
+      setIsLoading(false);
     }
-  }, [dispatch, userInfo]);
+  };
 
   return (
-    <>
-      <animated.div
-        style={LoadingSpinner}
-        className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-      >
-        <div className="h-16 w-16 animate-spin rounded-full border-4 border-solid border-current border-e-transparent text-white" />
-      </animated.div>
+    <div className="min-h-screen bg-white dark:bg-[#202124] flex flex-col">
+      <Navbar />
 
-      <Navbar token={token} userInfo={userInfo} />
-
-      <div className="mx-auto mt-4 px-4">
-        <div
-          className="inline-flex items-center gap-2 cursor-pointer"
-          onClick={() => navigate(-1)}
+      <div className="max-w-lg w-full mx-auto px-4 py-8">
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard")}
+          className="inline-flex items-center gap-2 text-sm font-medium text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white mb-6"
         >
-          <IoArrowBack className="text-2xl" style={{ color: "var(--main)" }} />
-          <h2
-            className="text-xl font-semibold"
-            style={{ color: "var(--main)" }}
-          >
-            Profil
-          </h2>
-        </div>
+          <ArrowLeft className="w-4 h-4" />
+          Kembali ke Catatan
+        </button>
 
-        {userInfo && (
-          <>
-            <div className="w-24 h-24 md:w-32 md:h-32 mx-auto flex items-center justify-center my-4 rounded-full text-slate-950 font-medium bg-slate-100 text-2xl md:text-3xl">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#2d2e31] shadow-keep p-6 sm:p-8"
+        >
+          <div className="flex flex-col items-center mb-6">
+            <div className="w-20 h-20 rounded-full bg-amber-400 text-neutral-900 font-bold text-2xl flex items-center justify-center shadow-sm mb-3">
               {getInitials(userInfo?.name)}
             </div>
-            {!editMode && (
-              <p className="text-2xl mb-14 flex items-center justify-center">
-                {userInfo.name}
-              </p>
-            )}
-          </>
-        )}
+            <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">
+              {userInfo?.name || "Pengguna"}
+            </h2>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">
+              {userInfo?.email}
+            </p>
+          </div>
 
-        <form onSubmit={handleSubmit}>
-          {editMode && (
-            <div className="mb-6">
-              <label
-                className="block text-sm font-medium"
-                style={{ color: "var(--main)" }}
-              >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
                 Nama
               </label>
               <input
                 type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleInputChange}
                 readOnly={!editMode}
-                className={`w-full px-4 py-2.5 rounded-md ${
-                  !editMode
-                    ? "border border-white dark:border-gray-800 bg-white dark:bg-gray-800 cursor-not-allowed"
-                    : "border border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700"
+                value={formData.name}
+                onChange={(e) =>
+                  setFormData((f) => ({ ...f, name: e.target.value }))
+                }
+                className={`input-container mb-0 ${
+                  !editMode ? "opacity-75 cursor-not-allowed" : ""
                 }`}
               />
             </div>
-          )}
-          <div className="mb-6">
-            <label
-              className="block text-sm font-medium"
-              style={{ color: "var(--main)" }}
-            >
-              Email
-            </label>
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleInputChange}
-              readOnly={!editMode}
-              className={`w-full px-4 py-2.5 border rounded-md ${
-                !editMode
-                  ? "border border-white dark:border-gray-800 bg-white dark:bg-gray-800 cursor-not-allowed"
-                  : "border border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700"
-              }`}
-            />
-          </div>
-          <div className="flex justify-between items-center">
-            <label
-              className="block text-sm font-medium"
-              style={{ color: "var(--main)" }}
-            >
-              Password
-            </label>
-            {editMode && (
-              <button
-                type="button"
-                onClick={handleRequest}
-                className="text-red-500 text-sm font-medium"
-              >
-                Ganti Password
-              </button>
-            )}
-          </div>
-          <input
-            type="password"
-            value="***********"
-            readOnly
-            className="w-full px-4 py-2.5 mb-6 border border-white dark:border-gray-800 rounded-md bg-white dark:bg-gray-800 cursor-not-allowed"
-          />
 
-          {editMode && (
-            <div className="flex gap-3">
+            <div>
+              <label className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
+                Email
+              </label>
+              <input
+                type="email"
+                readOnly={!editMode}
+                value={formData.email}
+                onChange={(e) =>
+                  setFormData((f) => ({ ...f, email: e.target.value }))
+                }
+                className={`input-container mb-0 ${
+                  !editMode ? "opacity-75 cursor-not-allowed" : ""
+                }`}
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                Keamanan Akun
+              </span>
               <button
                 type="button"
-                onClick={() => setEditMode(false)}
-                className="flex-1 py-3 bg-gray-100 text-gray-600 rounded-md font-medium hover:bg-gray-200"
+                disabled={isLoading}
+                onClick={handleRequestPasswordChange}
+                className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline"
               >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="flex-1 py-3 bg-primary text-white rounded-md font-medium hover:bg-blue-600"
-              >
-                Simpan Perubahan
+                Ganti Password via OTP
               </button>
             </div>
-          )}
-        </form>
 
-        {!editMode && (
-          <button
-            onClick={() => setEditMode(true)}
-            className="w-full py-3 bg-primary text-white rounded-md font-medium hover:bg-blue-600"
-          >
-            Edit Profil
-          </button>
-        )}
+            {editMode ? (
+              <div className="flex gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditMode(false);
+                    if (userInfo) {
+                      setFormData({
+                        name: userInfo.name || "",
+                        email: userInfo.email || "",
+                      });
+                    }
+                  }}
+                  className="flex-1 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-600 text-sm font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/5"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="flex-1 btn-primary my-0 disabled:opacity-60"
+                >
+                  {isLoading ? "Menyimpan..." : "Simpan"}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditMode(true)}
+                className="btn-primary mt-4"
+              >
+                Edit Profil
+              </button>
+            )}
+          </form>
+        </motion.div>
       </div>
 
-      {toast.isShown && (
-        <Toast
-          isShown={toast.isShown}
-          message={toast.message}
-          type={toast.type}
-          onClose={handleCloseToast}
-        />
-      )}
-    </>
+      <Snackbar />
+    </div>
   );
 }

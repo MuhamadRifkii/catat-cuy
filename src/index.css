@@ -1,140 +1,74 @@
-@import url("https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
 
 :root {
-  --main: #000000;
-
-  --bg-color: #fdfeff;
-  --text-color: #1f2937;
-
-  --card-bg: #ffffff;
-  --card-date-text: #6b7280;
-  --card-content-text: #4b5563;
-  --card-border-color: #e5e7eb;
-
-  --modal-bg: #ffffff;
-
-  --ql-toolbar-text: #000000;
-
-  --searchbar-bg: #f1f3f4;
-
+  --bg-color: #ffffff;
+  --surface-elevated: #f1f3f4;
+  --text-primary: #202124;
+  --text-secondary: #5f6368;
+  --border-color: #e0e0e0;
+  --main: #202124;
+  --gray: #5f6368;
   --button: #ffffff;
-
-  --black: #000000;
-  --gray: #6b7280;
 }
 
 html.dark {
-  --main: #ffffff;
-
-  --bg-color: #1f2937;
-  --text-color: #fdfeff;
-
-  --card-bg: #2d3748;
-  --card-title-text: #ffffff;
-  --card-date-text: #a0aec0;
-  --card-content-text: #cbd5e0;
-  --card-border-color: #2d3748;
-
-  --modal-bg: #1f2937;
-
-  --ql-toolbar-text: #e2e8f0;
-
-  --searchbar-bg: #0e0e0e;
-
-  --button: #0e0e0e;
-
-  --black: #000000;
-  --gray: #bebebe;
-}
-
-/* Scrollbar */
-::-webkit-scrollbar {
-  width: 0px; /* Disable Scrollbar */
+  --bg-color: #202124;
+  --surface-elevated: #2d2e31;
+  --text-primary: #e8eaed;
+  --text-secondary: #9aa0a6;
+  --border-color: #5f6368;
+  --main: #e8eaed;
+  --gray: #9aa0a6;
+  --button: #202124;
 }
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-.swal-confirm-btn {
-  background-color: #dc3545 !important;
-  color: white !important;
-  border: none !important;
-}
-
-.swal-confirm-btn:hover {
-  background-color: #b02a37 !important;
-}
-
-.swal-deny-btn {
-  background-color: #6c757d !important;
-  color: white !important;
-}
-
-.swal-deny-btn:hover {
-  background-color: #5a6268 !important;
-}
-
 @layer base {
   html {
-    font-family: "Poppins", sans-serif;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
     background-color: var(--bg-color);
-    color: var(--text-color);
+    color: var(--text-primary);
     overflow-x: hidden;
+    transition: background-color 180ms ease, color 180ms ease;
   }
+}
 
-  .no-border-quill .ql-tooltip,
-  .ql-tooltip input[type="text"] {
-    border-radius: 4px;
-  }
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
 
-  .no-border-quill .ql-container {
-    height: 250px;
-    border: 2px solid #ccc;
-    border-bottom-left-radius: 8px;
-    border-bottom-right-radius: 8px;
-  }
+::-webkit-scrollbar-track {
+  background: transparent;
+}
 
-  .no-border-quill .ql-toolbar {
-    font-family: "Poppins", sans-serif !important;
-    border: 2px solid #ccc;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    background: transparent;
-    padding: 0.5rem;
-  }
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 134, 139, 0.35);
+  border-radius: 9999px;
+}
 
-  .no-border-quill .ql-editor {
-    font-family: "Poppins", sans-serif;
-    font-size: 1rem;
-    line-height: 1.5;
-  }
-
-  .no-border-quill .ql-toolbar button *,
-  .no-border-quill .ql-toolbar .ql-picker-label,
-  .no-border-quill .ql-toolbar {
-    color: var(--ql-toolbar-text) !important;
-    stroke: var(--ql-toolbar-text) !important;
-  }
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 134, 139, 0.55);
 }
 
 @layer components {
   .input-container {
-    @apply w-full text-sm bg-transparent border-[1.5px] px-5 py-3 rounded mb-4 outline-none;
+    @apply w-full text-sm bg-transparent border border-neutral-300 dark:border-neutral-600 px-4 py-3 rounded-xl mb-4 outline-none focus:border-amber-500 dark:focus:border-amber-400 transition-colors text-neutral-900 dark:text-neutral-100;
   }
 
   .btn-primary {
-    @apply w-full text-sm bg-primary text-white p-2 rounded my-1 hover:bg-blue-600;
+    @apply w-full text-sm font-semibold bg-amber-400 hover:bg-amber-500 text-neutral-950 py-2.5 px-4 rounded-xl my-1 transition-colors shadow-sm;
   }
 
-  .icon-btn {
-    @apply text-xl text-slate-300 cursor-pointer hover:text-primary;
-  }
-
-  .input-label {
-    @apply text-xs text-slate-400;
+  .keep-icon-btn {
+    @apply w-9 h-9 rounded-full flex items-center justify-center text-neutral-600 dark:text-neutral-300 hover:bg-black/[0.08] dark:hover:bg-white/[0.08] transition-colors cursor-pointer;
   }
 }

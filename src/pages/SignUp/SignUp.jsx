@@ -1,213 +1,172 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import { FcGoogle } from "react-icons/fc";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import Navbar from "../../component/Navbar";
 import Password from "../../component/Input/Password";
-import { Link, useNavigate } from "react-router-dom";
 import { validateEmail } from "../../utils/helper";
-import { useDispatch, useSelector } from "react-redux";
-import {
-  resetForm,
-  setEmail,
-  setError,
-  setName,
-  setPassword,
-  signUpUser,
-  setLoading,
-} from "../../store/actions/signUp.action";
-import { useSpring, animated } from "@react-spring/web";
-import Swal from "sweetalert2";
-import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
-import { FcGoogle } from "react-icons/fc";
-import { googleLogin } from "../../store/actions/login.action";
+import { apiRequest } from "../../utils/api";
+import { useAppStore } from "../../store/useAppStore";
 
 export default function SignUp() {
-  const { name, email, password, error, isLoading } = useSelector(
-    (state) => state.signUpReducer
-  );
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const LoadingSpinner = useSpring({
-    opacity: isLoading ? 1 : 0,
-    visibility: isLoading ? "visible" : "hidden",
-    config: { duration: 300 },
-  });
+  const setToken = useAppStore((s) => s.setToken);
+  const navigate = useNavigate();
 
   const handleSignUp = async (e) => {
     e.preventDefault();
-
-    if (!name) {
-      dispatch(setError("Nama tidak boleh kosong"));
+    if (!name.trim()) {
+      setError("Nama tidak boleh kosong");
       return;
     }
-
     if (!validateEmail(email)) {
-      dispatch(setError("Masukkan alamat email yang valid"));
+      setError("Masukkan alamat email yang valid");
       return;
     }
-
     if (!password) {
-      dispatch(setError("Password tidak boleh kosong"));
+      setError("Password tidak boleh kosong");
       return;
     }
 
-    dispatch(setError(""));
+    setError("");
+    setIsLoading(true);
     try {
-      dispatch(setLoading(true));
-      const result = await dispatch(signUpUser(name, email, password));
-      if (result?.success) {
-        localStorage.setItem("token", result.data.token);
-        Swal.fire({
-          title: "Registrasi Berhasi!",
-          text: "Akun ada Berhasil dibuat!. Anda akan diarahkan kehalaman dashboard.",
-          color: "var(--main)",
-          background: "var(--bg-color)",
-          timer: 2000,
-          icon: "success",
-          confirmButtonText: "OK",
-        }).then(() => {
-          navigate("/dashboard");
-        });
+      const data = await apiRequest("/api/v2/auth/register", {
+        method: "POST",
+        body: { name: name.trim(), email, password },
+      });
+      if (data.token) {
+        setToken(data.token);
+        navigate("/dashboard", { replace: true });
       }
-    } catch (error) {
-      if (
-        error.response &&
-        error.response.data &&
-        error.response.data.message
-      ) {
-        dispatch(setError(error.response.data.message));
-      } else {
-        dispatch(setError("Unknown Error"));
-      }
+    } catch (err) {
+      setError(err.message || "Gagal membuat akun");
     } finally {
-      dispatch(setLoading(false));
+      setIsLoading(false);
     }
   };
 
-  const handleGoogleLogin = async (response) => {
+  const handleGoogleLogin = async (credentialResponse) => {
+    setError("");
+    setIsLoading(true);
     try {
-      dispatch(setLoading(true));
-      const result = await dispatch(googleLogin(response));
-
-      if (result?.success) {
-        localStorage.setItem("token", result.data.token);
-        navigate("/dashboard");
+      const data = await apiRequest("/api/v2/auth/google-login", {
+        method: "POST",
+        body: { token: credentialResponse.credential },
+      });
+      if (data.token) {
+        setToken(data.token);
+        navigate("/dashboard", { replace: true });
       }
-    } catch {
-      dispatch(setError("Google Login Failed"));
+    } catch (err) {
+      setError(err.message || "Gagal login dengan Google");
     } finally {
-      dispatch(setLoading(false));
+      setIsLoading(false);
     }
   };
 
-  const handleReset = () => {
-    dispatch(resetForm());
-  };
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   return (
-    <>
-      <animated.div
-        style={LoadingSpinner}
-        className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-      >
-        <div className="inline-block h-16 w-16 animate-spin rounded-full border-4 border-solid border-current border-e-transparent align-[-0.125em] text-surface motion-reduce:animate-[spin_1.5s_linear_infinite] dark:text-white" />
-      </animated.div>
+    <div className="min-h-screen bg-white dark:bg-[#202124] flex flex-col">
       <Navbar />
-      <div className="flex items-center justify-center my-[10vh]">
-        <div
-          className="w-96 shadow-2xl rounded px-7 py-8"
-          style={{ backgroundColor: "var(--bg-color)" }}
+
+      <div className="flex-1 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#2d2e31] shadow-keep-modal p-7 sm:p-8"
         >
           <form onSubmit={handleSignUp}>
-            <h4 className="text-2xl mb-7" style={{ color: "var(--main)" }}>
+            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-1">
               Buat Akun
-            </h4>
+            </h1>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">
+              Mulai mencatat dengan cepat, rapi, dan siap offline.
+            </p>
 
             <input
               type="text"
-              name="nama"
               placeholder="Nama"
               className="input-container"
               value={name}
-              style={{ color: "var(--main)" }}
-              onChange={(e) => dispatch(setName(e.target.value))}
+              onChange={(e) => setName(e.target.value)}
             />
 
             <input
-              type="text"
-              name="email"
+              type="email"
               placeholder="Email"
               className="input-container"
               value={email}
-              style={{ color: "var(--main)" }}
-              onChange={(e) => dispatch(setEmail(e.target.value))}
+              onChange={(e) => setEmail(e.target.value)}
             />
 
             <Password
               value={password}
-              onChange={(e) => dispatch(setPassword(e.target.value))}
+              onChange={(e) => setPassword(e.target.value)}
             />
 
-            {error && <p className="text-red-500 text-xs pb-1">{error}</p>}
+            {error && <p className="text-red-500 text-xs mb-3">{error}</p>}
 
-            <button type="submit" className="btn-primary">
-              Daftar
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="btn-primary disabled:opacity-60"
+            >
+              {isLoading ? "Mendaftarkan..." : "Daftar"}
             </button>
 
-            <p
-              className="text-sm text-center mt-4"
-              style={{ color: "var(--gray)" }}
-            >
+            <p className="text-sm text-center mt-5 text-neutral-600 dark:text-neutral-300">
               Sudah punya akun?{" "}
               <Link
                 to="/login"
-                className="font-medium text-primary underline"
-                onClick={handleReset}
+                className="font-semibold text-amber-600 dark:text-amber-400 hover:underline"
               >
                 Masuk akun
               </Link>
             </p>
           </form>
 
-          <div className="flex items-center w-full my-4">
-            <div className="border-t border-gray-300 flex-grow"></div>
-            <span className="mx-4" style={{ color: "var(--gray)" }}>
-              ATAU
-            </span>
-            <div className="border-t border-gray-300 flex-grow"></div>
-          </div>
-
-          <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-            <div className="w-full">
-              <button
-                type="button"
-                onClick={() => {
-                  const googleLoginButton =
-                    document.querySelector('[role="button"]');
-                  if (googleLoginButton) {
-                    googleLoginButton.click();
-                  }
-                }}
-                className="btn-primary flex items-center justify-center gap-2 py-2.5 bg-[var(--button)] text-[var(--main)] font-helvetica text-[14px] border border-black hover:bg-[var(--main)] hover:text-[var(--button)] transition-colors"
-              >
-                <FcGoogle
-                  icon="flat-color-icons:google"
-                  width="22"
-                  height="22"
-                />
-                Masuk Dengan Google
-              </button>
-              <div className="hidden">
-                <GoogleLogin
-                  onSuccess={handleGoogleLogin}
-                  onError={() => {
-                    dispatch(setError("Gagal Login dengan Google"));
-                  }}
-                  useOneTap
-                />
+          {googleClientId && (
+            <>
+              <div className="flex items-center w-full my-5">
+                <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
+                <span className="mx-3 text-xs text-neutral-400">ATAU</span>
+                <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
               </div>
-            </div>
-          </GoogleOAuthProvider>
-        </div>
+
+              <GoogleOAuthProvider clientId={googleClientId}>
+                <div className="w-full">
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => {
+                      const btn = document.querySelector('[role="button"]');
+                      if (btn) btn.click();
+                    }}
+                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 text-sm font-medium text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    <FcGoogle className="w-5 h-5" />
+                    Daftar dengan Google
+                  </button>
+                  <div className="hidden">
+                    <GoogleLogin
+                      onSuccess={handleGoogleLogin}
+                      onError={() => setError("Gagal login dengan Google")}
+                    />
+                  </div>
+                </div>
+              </GoogleOAuthProvider>
+            </>
+          )}
+        </motion.div>
       </div>
-    </>
+    </div>
   );
 }

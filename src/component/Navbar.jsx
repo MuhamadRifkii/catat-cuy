@@ -1,118 +1,30 @@
-/* eslint-disable react/prop-types */
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import Menu from "./Menu";
-import Searchbar from "./Searchbar";
-import { useDispatch } from "react-redux";
-import { resetForm } from "../store/actions/login.action";
-import { resetNotes } from "../store/actions/home.action";
-import { MdClose, MdSearch } from "react-icons/md";
-import { useSpring, animated } from "@react-spring/web";
-import { AnimatePresence } from "framer-motion";
+import { Link } from "react-router-dom";
+import { StickyNote, Sun, Moon } from "lucide-react";
+import { useAppStore } from "../store/useAppStore";
 
-export default function Navbar({ token, userInfo, setFilter, filterValue }) {
-  const [isSearchOpen, setSearchOpen] = useState(false);
-  const [showAppName, setShowAppName] = useState(true);
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
-
-  const logout = () => {
-    dispatch(resetForm());
-    localStorage.removeItem("token");
-    navigate("/login");
-
-    setTimeout(() => {
-      dispatch(resetNotes());
-    }, 100);
-  };
-
-  const onClearSearch = () => {
-    setFilter("");
-  };
-
-  const rotateSearch = useSpring({
-    transform: isSearchOpen ? "rotate(90deg)" : "rotate(0deg)",
-    config: { tension: 300, friction: 25 },
-  });
-
-  const openSearch = () => {
-    if (userInfo) {
-      setShowAppName(false);
-      setSearchOpen(true);
-    }
-  };
-
-  const closeSearch = () => {
-    if (userInfo) {
-      setSearchOpen(false);
-    }
-  };
+export default function Navbar() {
+  const { theme, toggleTheme } = useAppStore();
 
   return (
-    <div className="sticky top-0 z-50 h-14 bg-[var(--bg-color)] bottom-border flex items-center justify-between px-6 py-2 drop-shadow-xl">
-      {token && (
-        <div className="md:hidden flex items-center">
-          <animated.div style={rotateSearch}>
-            {!isSearchOpen ? (
-              <MdSearch
-                className={`text-xl ${
-                  userInfo ? "cursor-pointer" : "cursor-not-allowed"
-                }`}
-                style={{ color: "var(--main)" }}
-                onClick={openSearch}
-              />
-            ) : (
-              <MdClose
-                className={`text-xl ${
-                  userInfo ? "cursor-pointer" : "cursor-not-allowed"
-                }`}
-                style={{ color: "var(--main)" }}
-                onClick={closeSearch}
-              />
-            )}
-          </animated.div>
-        </div>
-      )}
+    <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-[#202124]/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-700/80 px-4 sm:px-6 flex items-center justify-between">
+      <Link to="/" className="flex items-center gap-2.5">
+        <span className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          Catat Cuy
+        </span>
+      </Link>
 
-      {showAppName && (
-        <div
-          className={`sm:text-xl text-lg font-medium text-black ${
-            !userInfo && "relative flex-1 text-center md:text-left"
-          }`}
-        >
-          <a href="/" className="cursor-pointer">
-            <h2 style={{ color: "var(--main)" }}>Catat Cuy</h2>
-          </a>
-        </div>
-      )}
-
-      <AnimatePresence onExitComplete={() => setShowAppName(true)}>
-        {isSearchOpen && userInfo && (
-          <div className="flex-grow mx-4">
-            <Searchbar
-              value={filterValue}
-              onChange={(e) => setFilter(e.target.value)}
-              onClearSearch={onClearSearch}
-            />
-          </div>
+      <button
+        type="button"
+        onClick={toggleTheme}
+        title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
+        className="keep-icon-btn"
+      >
+        {theme === "dark" ? (
+          <Sun className="w-5 h-5 text-amber-400" />
+        ) : (
+          <Moon className="w-5 h-5" />
         )}
-      </AnimatePresence>
-
-      {userInfo && !isSearchOpen && (
-        <div className="hidden md:block">
-          <Searchbar
-            value={filterValue}
-            onChange={(e) => setFilter(e.target.value)}
-            onClearSearch={onClearSearch}
-          />
-        </div>
-      )}
-
-      {token && (
-        <div className="md:flex items-center gap-3">
-          <Menu userInfo={userInfo} logout={logout} />
-        </div>
-      )}
-    </div>
+      </button>
+    </header>
   );
 }
