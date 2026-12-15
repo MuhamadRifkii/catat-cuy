@@ -56,7 +56,7 @@ export default function SignUp() {
     setError("");
     setIsLoading(true);
     try {
-      const data = await apiRequest("/api/v2/auth/google-login", {
+      const data = await apiRequest("/api/v2/auth/oauth", {
         method: "POST",
         body: { token: credentialResponse.credential },
       });

@@ -66,7 +66,7 @@ export default function Profile() {
     if (!userInfo?.email) return;
     setIsLoading(true);
     try {
-      await apiRequest("/api/v2/auth/request-reset", {
+      await apiRequest("/api/v2/auth/request-password-reset", {
         method: "POST",
         body: { email: userInfo.email },
       });

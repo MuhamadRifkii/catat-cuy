@@ -21,7 +21,7 @@ export default function RequestReset() {
     setError("");
     setIsLoading(true);
     try {
-      await apiRequest("/api/v2/auth/request-reset", {
+      await apiRequest("/api/v2/auth/request-password-reset", {
         method: "POST",
         body: { email },
       });
