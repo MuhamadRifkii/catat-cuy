@@ -16,6 +16,7 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
 
   const token = useAppStore((s) => s.token);
+  const theme = useAppStore((s) => s.theme);
   const setToken = useAppStore((s) => s.setToken);
   const navigate = useNavigate();
 
@@ -137,37 +138,40 @@ export default function Login() {
             </p>
           </form>
 
-          {googleClientId && (
-            <>
-              <div className="flex items-center w-full my-5">
-                <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
-                <span className="mx-3 text-xs text-neutral-400">ATAU</span>
-                <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
-              </div>
+          <div className="flex items-center w-full my-5">
+            <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
+            <span className="mx-3 text-xs text-neutral-400">ATAU</span>
+            <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
+          </div>
 
-              <GoogleOAuthProvider clientId={googleClientId}>
-                <div className="w-full">
-                  <button
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() => {
-                      const btn = document.querySelector('[role="button"]');
-                      if (btn) btn.click();
-                    }}
-                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 text-sm font-medium text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors"
-                  >
-                    <FcGoogle className="w-5 h-5" />
-                    Masuk dengan Google
-                  </button>
-                  <div className="hidden">
-                    <GoogleLogin
-                      onSuccess={handleGoogleLogin}
-                      onError={() => setError("Gagal login dengan Google")}
-                    />
-                  </div>
-                </div>
-              </GoogleOAuthProvider>
-            </>
+          {googleClientId ? (
+            <GoogleOAuthProvider clientId={googleClientId}>
+              <div className="w-full flex justify-center">
+                <GoogleLogin
+                  onSuccess={handleGoogleLogin}
+                  onError={() => setError("Gagal login dengan Google")}
+                  theme={theme === "dark" ? "filled_black" : "outline"}
+                  size="large"
+                  shape="rectangular"
+                  text="signin_with"
+                  width="360"
+                  useOneTap
+                />
+              </div>
+            </GoogleOAuthProvider>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                setError(
+                  "Login Google belum dikonfigurasi (VITE_GOOGLE_CLIENT_ID tidak ditemukan di environment)."
+                )
+              }
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 text-sm font-medium text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors"
+            >
+              <FcGoogle className="w-5 h-5" />
+              Masuk dengan Google
+            </button>
           )}
         </motion.div>
       </div>
