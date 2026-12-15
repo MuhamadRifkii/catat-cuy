@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { StickyNote } from "lucide-react";
 import { FcGoogle } from "react-icons/fc";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import Navbar from "../../component/Navbar";
@@ -77,99 +76,74 @@ export default function Login() {
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-[#202124] flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-[#202124] flex flex-col">
       <Navbar />
 
-      <div className="flex-1 flex items-center justify-center px-4 py-10">
+      <div className="flex-1 flex items-center justify-center p-4">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-          className="w-full max-w-[420px] rounded-2xl border border-neutral-200/90 dark:border-neutral-700/80 bg-white dark:bg-[#2d2e31] shadow-keep-modal p-7 sm:p-8"
+          className="w-full max-w-md rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#2d2e31] shadow-keep-modal p-7 sm:p-8"
         >
-          {/* Header */}
-          <div className="flex flex-col items-center text-center mb-7">
-            <div className="w-12 h-12 rounded-2xl bg-amber-400 flex items-center justify-center shadow-sm mb-3.5">
-              <StickyNote className="w-6 h-6 text-neutral-900" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Masuk ke Catat Cuy
+          <form onSubmit={handleLogin}>
+            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-6">
+              Masuk
             </h1>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-              Catat cepat, sinkron otomatis, tetap aktif meski offline.
-            </p>
-          </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-email"
-                className="block text-xs font-medium text-neutral-600 dark:text-neutral-300 mb-1.5"
+            <input
+              type="email"
+              name="email"
+              placeholder="Email"
+              className="input-container"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+
+            <Password
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+
+            <div className="flex justify-end mb-4 -mt-2">
+              <Link
+                to="/request-reset"
+                className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
               >
-                Email
-              </label>
-              <input
-                id="login-email"
-                type="email"
-                name="email"
-                placeholder="nama@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-11 px-3.5 text-sm rounded-xl bg-neutral-50/70 dark:bg-[#202124]/80 border border-neutral-300 dark:border-neutral-600 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-2 focus:ring-amber-400/25 outline-none text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 transition-all"
-              />
+                Lupa Password?
+              </Link>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label
-                  htmlFor="login-password"
-                  className="block text-xs font-medium text-neutral-600 dark:text-neutral-300"
-                >
-                  Password
-                </label>
-                <Link
-                  to="/request-reset"
-                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
-                >
-                  Lupa Password?
-                </Link>
-              </div>
-              <Password
-                id="login-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-
-            {error && (
-              <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-2.5 text-xs text-red-600 dark:text-red-400">
-                {error}
-              </div>
-            )}
+            {error && <p className="text-red-500 text-xs mb-3">{error}</p>}
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full h-11 text-sm font-semibold bg-amber-400 hover:bg-amber-500 active:scale-[0.99] text-neutral-950 rounded-xl transition-all shadow-sm disabled:opacity-60"
+              className="btn-primary disabled:opacity-60"
             >
               {isLoading ? "Memproses..." : "Masuk"}
             </button>
+
+            <p className="text-sm text-center mt-5 text-neutral-600 dark:text-neutral-300">
+              Belum punya akun?{" "}
+              <Link
+                to="/signup"
+                className="font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+              >
+                Buat akun
+              </Link>
+            </p>
           </form>
 
-          {/* Divider */}
           <div className="flex items-center w-full my-5">
-            <div className="border-t border-neutral-200 dark:border-neutral-600/80 flex-grow" />
-            <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
-              atau
-            </span>
-            <div className="border-t border-neutral-200 dark:border-neutral-600/80 flex-grow" />
+            <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
+            <span className="mx-3 text-xs text-neutral-400">ATAU</span>
+            <div className="border-t border-neutral-200 dark:border-neutral-600 flex-grow" />
           </div>
 
-          {/* Consistent custom Google button with transparent real GSI iframe overlay */}
           {googleClientId ? (
             <GoogleOAuthProvider clientId={googleClientId}>
               <div className="relative w-full h-11 rounded-xl overflow-hidden group">
-                <div className="w-full h-full flex items-center justify-center gap-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-[#202124] group-hover:bg-neutral-50 dark:group-hover:bg-white/[0.06] text-sm font-medium text-neutral-800 dark:text-neutral-100 transition-colors pointer-events-none">
+                <div className="w-full h-full flex items-center justify-center gap-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 group-hover:bg-neutral-50 dark:group-hover:bg-white/5 text-sm font-medium text-neutral-800 dark:text-neutral-100 transition-colors pointer-events-none">
                   <FcGoogle className="w-5 h-5 shrink-0" />
                   <span>Masuk dengan Google</span>
                 </div>
@@ -192,22 +166,12 @@ export default function Login() {
                   "Login Google belum dikonfigurasi (VITE_GOOGLE_CLIENT_ID tidak ditemukan di environment)."
                 )
               }
-              className="w-full h-11 flex items-center justify-center gap-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-[#202124] hover:bg-neutral-50 dark:hover:bg-white/[0.06] text-sm font-medium text-neutral-800 dark:text-neutral-100 transition-colors"
+              className="w-full h-11 flex items-center justify-center gap-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 text-sm font-medium text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors"
             >
               <FcGoogle className="w-5 h-5 shrink-0" />
               <span>Masuk dengan Google</span>
             </button>
           )}
-
-          <p className="text-sm text-center mt-6 text-neutral-600 dark:text-neutral-400">
-            Belum punya akun?{" "}
-            <Link
-              to="/signup"
-              className="font-semibold text-amber-600 dark:text-amber-400 hover:underline"
-            >
-              Buat akun
-            </Link>
-          </p>
         </motion.div>
       </div>
     </div>
