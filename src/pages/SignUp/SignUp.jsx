@@ -2,12 +2,31 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { FcGoogle } from "react-icons/fc";
-import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+import { useGoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import Navbar from "../../component/Navbar";
 import Password from "../../component/Input/Password";
 import { validateEmail } from "../../utils/helper";
 import { apiRequest } from "../../utils/api";
 import { useAppStore } from "../../store/useAppStore";
+
+function GoogleAuthButton({ label, onSuccess, onError, disabled }) {
+  const login = useGoogleLogin({
+    onSuccess: (tokenResponse) => onSuccess(tokenResponse),
+    onError: () => onError("Gagal login dengan Google"),
+  });
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => login()}
+      className="w-full h-11 flex items-center justify-center gap-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 text-sm font-medium text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors disabled:opacity-60"
+    >
+      <FcGoogle className="w-5 h-5 shrink-0" />
+      <span>{label}</span>
+    </button>
+  );
+}
 
 export default function SignUp() {
   const [name, setName] = useState("");
@@ -52,13 +71,13 @@ export default function SignUp() {
     }
   };
 
-  const handleGoogleLogin = async (credentialResponse) => {
+  const handleGoogleLogin = async (tokenResponse) => {
     setError("");
     setIsLoading(true);
     try {
       const data = await apiRequest("/api/v2/auth/oauth", {
         method: "POST",
-        body: { token: credentialResponse.credential },
+        body: { accessToken: tokenResponse.access_token },
       });
       if (data.token) {
         setToken(data.token);
@@ -138,20 +157,12 @@ export default function SignUp() {
 
           {googleClientId ? (
             <GoogleOAuthProvider clientId={googleClientId}>
-              <div className="relative w-full h-11 rounded-xl overflow-hidden group">
-                <div className="w-full h-full flex items-center justify-center gap-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-600 group-hover:bg-neutral-50 dark:group-hover:bg-white/5 text-sm font-medium text-neutral-800 dark:text-neutral-100 transition-colors pointer-events-none">
-                  <FcGoogle className="w-5 h-5 shrink-0" />
-                  <span>Daftar dengan Google</span>
-                </div>
-                <div className="absolute inset-0 opacity-[0.001] flex items-center justify-center [&>div]:w-full [&_iframe]:!w-full [&_iframe]:!h-11">
-                  <GoogleLogin
-                    onSuccess={handleGoogleLogin}
-                    onError={() => setError("Gagal login dengan Google")}
-                    size="large"
-                    width="400"
-                  />
-                </div>
-              </div>
+              <GoogleAuthButton
+                label="Daftar dengan Google"
+                onSuccess={handleGoogleLogin}
+                onError={setError}
+                disabled={isLoading}
+              />
             </GoogleOAuthProvider>
           ) : (
             <button
